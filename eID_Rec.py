@@ -16,7 +16,7 @@ from pathlib import Path
 NUMBER_OF_FILES = 3  # In streaming mode this means 100 run numbers per Q2 bin.
 STREAM_INPUT = False
 
-OUTPUT_DIR = Path("Output_Root/Test")
+OUTPUT_DIR = Path("Output_Root")
 MC_FILE = OUTPUT_DIR / "eID_MC_hists.root"
 
 
@@ -28,7 +28,9 @@ def create_histograms() -> None:
     normalized_electron_likelihood_hist = TH1F("normalized_electron_likelihood_hist", "Normalized Electron Likelihood Distribution; Normalized Electron Likelihood; Counts", 100, 0, 1.1)
     isolation_energy_ratio_hist = TH1F("isolation_energy_ratio_hist", "Isolation Energy Ratio Distribution; Isolation Energy Ratio; Counts", 100, 0, 1.1)
 
-    p_signal_hist = TH1F("p_signal_hist", "Signal Probability Distribution; Signal Probability; Counts", 100, 0, 1.1)
+    p_eDIS_hist = TH1F("p_eDIS_hist", "eDIS Probability Distribution; eDIS Probability; Counts", 100, 0, 1.1)
+    p_eDIS_signal_hist = TH1F("p_eDIS_signal_hist", "eDIS Signal Probability Distribution; eDIS Signal Probability; Counts", 100, 0, 1.1)
+    p_eDIS_background_hist = TH1F("p_eDIS_background_hist", "eDIS Background Probability Distribution; eDIS Background Probability; Counts", 100, 0, 1.1)
 
     global histograms
     histograms = {
@@ -36,7 +38,9 @@ def create_histograms() -> None:
         "EoverP_hist": EoverP_hist,
         "normalized_electron_likelihood_hist": normalized_electron_likelihood_hist,
         "isolation_energy_ratio_hist": isolation_energy_ratio_hist,
-        "p_signal_hist": p_signal_hist
+        "p_eDIS_hist": p_eDIS_hist,
+        "p_eDIS_signal_hist": p_eDIS_signal_hist,
+        "p_eDIS_background_hist": p_eDIS_background_hist
     }
 
 
@@ -142,12 +146,14 @@ def main():
         mc_particles = frame.get("MCParticles")
         reco_particles = frame.get("ReconstructedParticles")
         reco_assoc = frame.get("ReconstructedParticleAssociations")
+        scattered_electrons_truth = frame.get("ScatteredElectronsTruth")
 
         num_reco_particles += len(reco_particles)
 
         # Loop over ReconstructedParticles and fill histograms
         for reco_particle in reco_particles:
 
+            reco_id = reco_particle.getObjectID().index
             charge = reco_particle.getCharge()
             number_of_clusters = reco_particle.getClusters().size()
             number_of_tracks = reco_particle.getTracks().size()
@@ -175,7 +181,6 @@ def main():
             pids = reco_particle.getParticleIDs()
             number_of_pid = pids.size()
             normalized_electron_likelihoods = calculate_elctron_likelihood(reco_particle)
-            print(f"Number of PID entries: {number_of_pid}, number of normalized electron likelihoods: {len(normalized_electron_likelihoods)}")
 
 
             histograms["pT_hist"].Fill(mom4.Pt())
@@ -192,20 +197,30 @@ def main():
             for i, normalized_electron_likelihood in enumerate(normalized_electron_likelihoods):
                 observables[f"normalized_electron_likelihood_hist_{i}"] = normalized_electron_likelihood
 
-            print(f"length of observables: {len(observables)}")
-
             log_sig, log_bkg = calculate_log_likelihoods(observables)
-            p_signal = calculate_signal_probability(log_sig, log_bkg, prior_signal, prior_background)
+            p_eDIS = calculate_signal_probability(log_sig, log_bkg, prior_signal, prior_background)
 
-            histograms["p_signal_hist"].Fill(p_signal)
+            histograms["p_eDIS_hist"].Fill(p_eDIS)
 
-            if p_signal > 0.9:
+
+            try:
+                scattered_electron_id = scattered_electrons_truth[0].getObjectID().index
+                if reco_id == scattered_electron_id:
+                    print(f"Reconstructed particle is matched to the scattered electron. The eDIS probability: {p_eDIS:.9f}")
+                    histograms["p_eDIS_signal_hist"].Fill(p_eDIS)
+                else:
+                    histograms["p_eDIS_background_hist"].Fill(p_eDIS)
+            except :
+                pass  # No scattered electron truth information available for this event
+
+
+            if p_eDIS > 0.9:
                 num_escattered_electron_candidates += 1
 
 
 
     print("\nTotal number of reconstructed particles: ", num_reco_particles)
-    print("Total number of scattered electron candidates (p_signal > 0.9): ", num_escattered_electron_candidates)
+    print("Total number of scattered electron candidates (p_eDIS > 0.9): ", num_escattered_electron_candidates)
     write_histograms(str(OUTPUT_DIR / "eID_Rec_hists.root"))
 
 
