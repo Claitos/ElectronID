@@ -2,3 +2,4 @@ Data/*
 Output_Root/*
 Libs/__pycache__/*
 Libs/Old_Scripts_deprecated/*
+Plots/*
