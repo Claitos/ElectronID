@@ -9,15 +9,15 @@ from ROOT.Math import PxPyPzEVector  # pyright: ignore[reportMissingImports]
 ROOT.TH1.AddDirectory(False)
 
 from Libs.particle_calculations import calculate_elctron_likelihood, calculate_isolation_energy
-from Libs.file_reader_checkpointed import get_file_paths, read_single_file
+from Libs.file_reader_checkpointed import get_file_paths, read_single_file, get_nEvents_per_q2
 
 # ---------------------------------------------------------------------------
 # Run configuration
 # ---------------------------------------------------------------------------
-NUMBER_OF_FILES = 3  # In streaming mode this means 100 run numbers per Q2 bin.
-STREAM_INPUT = False
+NUMBER_OF_FILES = 2  # In streaming mode this means 100 run numbers per Q2 bin.
+STREAM_INPUT = True
 
-OUTPUT_DIR = Path("Output_Root/Test")
+OUTPUT_DIR = Path("Output_Root/TestWeight")
 CHECKPOINT_FILE = OUTPUT_DIR / "eID_MC_checkpoint.root"
 FINAL_OUTPUT_FILE = OUTPUT_DIR / "eID_MC_hists.root"
 
@@ -183,13 +183,52 @@ def make_checkpoint_metadata(input_files: list[str], next_file_index: int, count
     return {"input_files": input_files, "completed_files": input_files[:next_file_index], "counters": counters.copy(), "completed": completed}
 
 
+
+def get_luminosity_per_q2_bin(n_events_per_q2: dict[str, int]) -> dict[str, float]:
+    """Return the luminosity per Q2 bin based on the number of events and cross-section."""
+    # Cross-sections in pb for each Q2 bin (example values, replace with actual)
+    sigma_per_q2_10x100 = {"q2_1to10": 5.56e8, "q2_10to100": 4.00e7, "q2_100to1000": 1.34e6, "q2_1000toINF": 6.82e3}
+
+    luminosity_per_q2 = {}
+    for q2_bin, n_events in n_events_per_q2.items():
+        
+        cross_section = sigma_per_q2_10x100[q2_bin]
+        luminosity = n_events / cross_section
+        luminosity_per_q2[q2_bin] = luminosity
+
+
+    print("\nLuminosity per Q2 bin:")
+    for q2_bin, luminosity in luminosity_per_q2.items():
+        print(f"{q2_bin}: {luminosity:.6e} fb^-1")
+
+    return luminosity_per_q2
+
+
+def get_weight_for_file(file_path: str, luminosity_per_q2: dict[str, float]) -> float:
+    """Return the weight for a given file based on its Q2 bin and the luminosity."""
+    q2_bin = None
+    for pattern in luminosity_per_q2.keys():
+        if pattern in file_path:
+            q2_bin = pattern
+            break
+
+    if q2_bin is None:
+        raise ValueError(f"File path '{file_path}' does not match any known Q2 bin patterns.")
+
+    luminosity = luminosity_per_q2[q2_bin]
+
+    weight = 1 / luminosity
+    return weight
+
 # ---------------------------------------------------------------------------
 # Event processing -- physics selections/calculations retained from your code
 # ---------------------------------------------------------------------------
 
-def process_event(frame, signal_histograms: dict[str, TH1F], background_histograms: dict[str, TH1F], counters: dict[str, int],) -> None:
+def process_event(frame, signal_histograms: dict[str, TH1F], background_histograms: dict[str, TH1F], counters: dict[str, int], weight: float) -> None:
     reco_particles = frame.get("ReconstructedParticles")
     scattered_electrons_truth = frame.get("ScatteredElectronsTruth")
+
+
 
     counters["num_reco_particles"] += len(reco_particles)
     num_scattered_electrons = len(scattered_electrons_truth)
@@ -229,7 +268,7 @@ def process_event(frame, signal_histograms: dict[str, TH1F], background_histogra
 
         if scattered_electron_id == reco_id:
             counters["num_scattered_electrons_total"] += 1
-            signal_histograms["pT_hist"].Fill(mom4.Pt())
+            signal_histograms["pT_hist"].Fill(mom4.Pt(), weight)
             signal_histograms["EoverP_hist"].Fill(EoverP)
             signal_histograms["isolation_energy_ratio_hist"].Fill(isolation_energy_ratio)
 
@@ -237,7 +276,7 @@ def process_event(frame, signal_histograms: dict[str, TH1F], background_histogra
                 signal_histograms["normalized_electron_likelihood_hist"].Fill(normalized_electron_likelihood)
         else:
             counters["num_background_particles_total"] += 1
-            background_histograms["pT_hist"].Fill(mom4.Pt())
+            background_histograms["pT_hist"].Fill(mom4.Pt(), weight)
             background_histograms["EoverP_hist"].Fill(EoverP)
             background_histograms["isolation_energy_ratio_hist"].Fill(isolation_energy_ratio)
 
@@ -255,8 +294,11 @@ def main() -> None:
 
     counters = {"num_reco_particles": 0, "num_scattered_electrons_total": 0, "num_background_particles_total": 0, "events_processed": 0}
 
+    n_events_per_q2 = get_nEvents_per_q2(input_files)
+    luminosity_per_q2 = get_luminosity_per_q2_bin(n_events_per_q2)
+
     if CHECKPOINT_FILE.exists():
-        print(f"Loading checkpoint: {CHECKPOINT_FILE}")
+        print(f"\nLoading checkpoint: {CHECKPOINT_FILE}")
         signal_histograms, background_histograms, metadata = load_checkpoint(input_files)
 
         counters.update(metadata["counters"])
@@ -269,7 +311,7 @@ def main() -> None:
 
         print(f"Resuming: {len(completed_files)}/{len(input_files)} input files already completed.")
     else:
-        print("No checkpoint found; starting a new run.")
+        print("\nNo checkpoint found; starting a new run.")
         signal_histograms, background_histograms = create_count_histograms()
         next_file_index = 0
         completed_files = []
@@ -285,8 +327,10 @@ def main() -> None:
         reader, frames = read_single_file(file_path)
         file_events_processed = 0
 
+        weight = get_weight_for_file(file_path, luminosity_per_q2)
+
         for event_index, frame in enumerate(frames, start=1):
-            process_event(frame, signal_histograms, background_histograms, counters)
+            process_event(frame, signal_histograms, background_histograms, counters, weight)
             counters["events_processed"] += 1
             file_events_processed += 1
 

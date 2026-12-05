@@ -53,3 +53,37 @@ def file_reader(n_files: int, stream: bool = False, debug: bool = False) -> list
     reader = get_reader(paths)
     frames = reader.get("events")
     return frames
+
+
+
+def get_nEvents_in_files(file_paths: list[str]) -> int:
+    """Return the number of events in a single EDM4eic file."""
+    reader = get_reader(file_paths)
+    frames = reader.get("events")
+    n_events = len(frames)
+    return n_events
+
+
+def get_nEvents_per_q2(file_paths: list[str]) -> dict[str, int]:
+    """Return the number of events in each Q2 bin for a list of EDM4eic files."""
+    regex_patterns = [r"q2_1to10", r"q2_10to100", r"q2_100to1000", r"q2_1000toINF"]
+
+    file_paths_per_q2 = {pattern: [] for pattern in regex_patterns}
+    for i, file_path in enumerate(file_paths):
+        for pattern in regex_patterns:
+            if pattern in file_path:
+                file_paths_per_q2[pattern].append(file_path)
+                break
+
+    n_events_per_q2 = {pattern: 0 for pattern in regex_patterns}
+    for pattern, paths in file_paths_per_q2.items():
+        print(f"Calculating number of events for Q2 bin '{pattern}' with {len(paths)} files...")
+        n_events_per_q2[pattern] = get_nEvents_in_files(paths)
+
+    print("\nNumber of events per Q2 bin:")
+    for pattern, n_events in n_events_per_q2.items():
+        print(f"{pattern}: {n_events} events")
+
+    print(f"Total number of events: {sum(n_events_per_q2.values())} events")
+    
+    return n_events_per_q2
