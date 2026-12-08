@@ -57,7 +57,7 @@ def file_reader(n_files: int, stream: bool = False, debug: bool = False) -> list
 
 
 def get_nEvents_in_files(file_paths: list[str]) -> int:
-    """Return the number of events in a single EDM4eic file."""
+    """Return the number of events in EDM4eic files."""
     reader = get_reader(file_paths)
     frames = reader.get("events")
     n_events = len(frames)

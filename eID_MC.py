@@ -311,7 +311,7 @@ def main() -> None:
 
         print(f"Resuming: {len(completed_files)}/{len(input_files)} input files already completed.")
     else:
-        print("\nNo checkpoint found; starting a new run.")
+        print(f"\nNo checkpoint found in {CHECKPOINT_FILE}; starting a new run.")
         signal_histograms, background_histograms = create_count_histograms()
         next_file_index = 0
         completed_files = []
