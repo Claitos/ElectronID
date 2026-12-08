@@ -31,6 +31,18 @@ def create_histograms() -> None:
     p_eDIS_hist = TH1F("p_eDIS_hist", "eDIS Probability Distribution; eDIS Probability; Counts", 100, 0, 1.1)
     p_eDIS_signal_hist = TH1F("p_eDIS_signal_hist", "eDIS Signal Probability Distribution; eDIS Signal Probability; Counts", 100, 0, 1.1)
     p_eDIS_background_hist = TH1F("p_eDIS_background_hist", "eDIS Background Probability Distribution; eDIS Background Probability; Counts", 100, 0, 1.1)
+    #
+    p_signal_pT_hist = TH1F("p_signal_pT_hist", "; p_pT; Counts", 100, 0, 1.1)
+    p_background_pT_hist = TH1F("p_background_pT_hist", "; p_pT; Counts", 100, 0, 1.1)
+
+    p_signal_EoverP_hist = TH1F("p_signal_EoverP_hist", "; p_EoverP; Counts", 100, 0, 1.1)
+    p_background_EoverP_hist = TH1F("p_background_EoverP_hist", "; p_EoverP; Counts", 100, 0, 1.1)
+
+    p_signal_isolation_energy_ratio_hist = TH1F("p_signal_isolation_energy_ratio_hist", "; p_isolation_energy_ratio; Counts", 100, 0, 1.1)
+    p_background_isolation_energy_ratio_hist = TH1F("p_background_isolation_energy_ratio_hist", "; p_isolation_energy_ratio; Counts", 100, 0, 1.1)
+
+    p_signal_normalized_electron_likelihood_hist = TH1F("p_signal_normalized_electron_likelihood_hist", "; p_normalized_electron_likelihood; Counts", 100, 0, 1.1)
+    p_background_normalized_electron_likelihood_hist = TH1F("p_background_normalized_electron_likelihood_hist", "; p_normalized_electron_likelihood; Counts", 100, 0, 1.1)
 
     global histograms
     histograms = {
@@ -40,7 +52,15 @@ def create_histograms() -> None:
         "isolation_energy_ratio_hist": isolation_energy_ratio_hist,
         "p_eDIS_hist": p_eDIS_hist,
         "p_eDIS_signal_hist": p_eDIS_signal_hist,
-        "p_eDIS_background_hist": p_eDIS_background_hist
+        "p_eDIS_background_hist": p_eDIS_background_hist,
+        "p_signal_pT_hist": p_signal_pT_hist,
+        "p_background_pT_hist": p_background_pT_hist,
+        "p_signal_EoverP_hist": p_signal_EoverP_hist,
+        "p_background_EoverP_hist": p_background_EoverP_hist,
+        "p_signal_isolation_energy_ratio_hist": p_signal_isolation_energy_ratio_hist,
+        "p_background_isolation_energy_ratio_hist": p_background_isolation_energy_ratio_hist,
+        "p_signal_normalized_electron_likelihood_hist": p_signal_normalized_electron_likelihood_hist,
+        "p_background_normalized_electron_likelihood_hist": p_background_normalized_electron_likelihood_hist
     }
 
 
@@ -84,6 +104,9 @@ def calculate_log_likelihoods(observables: dict) -> tuple[float, float]:
         # Get probability densities
         p_signal = evaluate_pdf(signal_pdf, value)
         p_background = evaluate_pdf(background_pdf, value)
+
+        histograms["p_signal_"+name].Fill(p_signal)
+        histograms["p_background_"+name].Fill(p_background)
 
         log_likelihood_signal += math.log(p_signal)
         log_likelihood_background += math.log(p_background)
@@ -206,7 +229,7 @@ def main():
             try:
                 scattered_electron_id = scattered_electrons_truth[0].getObjectID().index
                 if reco_id == scattered_electron_id:
-                    print(f"Reconstructed particle is matched to the scattered electron. The eDIS probability: {p_eDIS:.9f}")
+                    #print(f"Reconstructed particle is matched to the scattered electron. The eDIS probability: {p_eDIS:.9f}")
                     histograms["p_eDIS_signal_hist"].Fill(p_eDIS)
                 else:
                     histograms["p_eDIS_background_hist"].Fill(p_eDIS)
